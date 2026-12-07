@@ -4,9 +4,9 @@ import "server-only";
  * ASTERRA backend (FastAPI, `backend/`). It holds the Copernicus keys, so the browser never calls
  * it with secrets: our route handlers call it from the server.
  * On the server, Docker sets ASTERRA_API_URL=http://api:8000/api/v1 (internal network);
- * locally it falls back to the public API.
+ * locally it falls back to a backend running on this computer (`uv run uvicorn app.main:app`).
  */
-const DEFAULT_URL = "https://api.asterra.ink/api/v1";
+const DEFAULT_URL = "http://localhost:8000/api/v1";
 
 export function asterraApiUrl(path: string): string {
   return `${(process.env.ASTERRA_API_URL || DEFAULT_URL).replace(/\/+$/, "")}${path}`;

@@ -20,6 +20,10 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    environment:
+      # Your domain, from the root .env file (copy .env.example). Caddy serves it, www. and api.
+      # Without it Caddy only answers on localhost (no public HTTPS).
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
     ports:
       - "80:80"
       - "443:443"

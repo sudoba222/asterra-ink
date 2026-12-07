@@ -1,0 +1,63 @@
+# NEW AUTO-DEPLOY WORKFLOW — copy this file over .github/workflows/deploy.yml.
+# (Changing files in .github/workflows needs GitHub's "workflow" permission; the easiest way is the
+#  GitHub website: open .github/workflows/deploy.yml → pencil icon → paste this file → Commit.)
+# Until then the old workflow still points at the deleted server and every merge shows a failed deploy.
+name: deploy
+
+# Every push to main updates the live site on your server.
+# Can also be started by hand: Actions -> deploy -> Run workflow.
+#
+# Set up once (Settings -> Secrets and variables -> Actions), see README "Auto-deploy":
+#   Variables: DEPLOY_HOST         server IP or host name
+#              DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <DEPLOY_HOST>` (pins the server's key)
+#              DEPLOY_USER         optional, default root
+#              SITE_DOMAIN         optional, e.g. example.com; enables the "site answers" check
+#   Secret:    DEPLOY_SSH_KEY      private key whose public half is in the server's authorized_keys,
+#                                  limited to running deploy/asterra-deploy.sh
+# Until DEPLOY_HOST is set this job is skipped (grey), so merges don't fail without a server.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at the same time; a newer one waits for the older one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.DEPLOY_HOST != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Deploy over SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'root' }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          [ -n "$DEPLOY_KNOWN_HOSTS" ] || { echo "::error::Set the DEPLOY_KNOWN_HOSTS variable (ssh-keyscan -t ed25519 $DEPLOY_HOST)"; exit 1; }
+          [ -n "$DEPLOY_SSH_KEY" ] || { echo "::error::Set the DEPLOY_SSH_KEY secret"; exit 1; }
+          mkdir -p ~/.ssh
+          # The secret may be the key itself or the key in base64 (one line, easier to copy).
+          if printf '%s' "$DEPLOY_SSH_KEY" | grep -q "BEGIN OPENSSH PRIVATE KEY"; then
+            printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          else
+            printf '%s' "$DEPLOY_SSH_KEY" | tr -d ' \r\n' | base64 -d > ~/.ssh/deploy_key
+          fi
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null || { echo "::error::DEPLOY_SSH_KEY is not a valid private key; paste it again"; exit 1; }
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # On the server the key may only run the deploy script (forced command), see README.
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST"
+
+      - name: Check the site answers
+        if: ${{ vars.SITE_DOMAIN != '' }}
+        env:
+          SITE_DOMAIN: ${{ vars.SITE_DOMAIN }}
+        run: |
+          sleep 10
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "https://$SITE_DOMAIN"
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://api.$SITE_DOMAIN/api/v1/health"
