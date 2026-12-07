@@ -1,7 +1,7 @@
 # ASTERRA backend
 
 A small FastAPI service that fetches satellite data for a field with keys the browser must never see.
-Live at https://api.asterra.ink (interactive docs: https://api.asterra.ink/api/v1/docs).
+On a server it answers at `https://api.<SITE_DOMAIN>` (interactive docs at `/api/v1/docs`); locally at http://localhost:8000/api/v1/docs.
 
 ## Endpoints
 

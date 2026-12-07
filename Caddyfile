@@ -1,12 +1,14 @@
-asterra.ink {
+# Domains come from SITE_DOMAIN in the root .env file (see .env.example).
+# DNS: point SITE_DOMAIN, www.SITE_DOMAIN and api.SITE_DOMAIN to the server; Caddy then gets HTTPS certificates by itself.
+{$SITE_DOMAIN} {
 	encode zstd gzip
 	reverse_proxy web:3000
 }
 
-www.asterra.ink {
-	redir https://asterra.ink{uri} permanent
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
 }
 
-api.asterra.ink {
+api.{$SITE_DOMAIN} {
 	reverse_proxy api:8000
 }
